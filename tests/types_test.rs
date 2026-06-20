@@ -322,3 +322,130 @@ fn display_osc_packet_nested_bundle() {
 fn assert_osc_type_display_eq(arg: &OscType, expected: &str) {
     assert_eq!(arg.to_string(), expected.to_string());
 }
+
+#[test]
+fn packet_iter_bundle_empty() {
+    let input = OscPacket::Bundle(OscBundle {
+        timetag: OscTime {
+            seconds: 0,
+            fractional: 0,
+        },
+        content: vec![],
+    });
+
+    let actual: Vec<_> = input.messages().collect();
+
+    assert!(actual.is_empty());
+}
+
+#[test]
+fn packet_iter_one_message() {
+    let expected = OscMessage {
+        addr: "addr".to_owned(),
+        args: vec![],
+    };
+
+    let input = OscPacket::Message(expected.clone());
+
+    let actual: Vec<_> = input.messages().collect();
+
+    assert_eq!(actual, &[&expected]);
+}
+
+#[test]
+fn packet_iter_bundle_one_message() {
+    let expected = OscMessage {
+        addr: "addr".to_owned(),
+        args: vec![],
+    };
+
+    let timetag = OscTime {
+        seconds: 0,
+        fractional: 0,
+    };
+    let input = OscPacket::Bundle(OscBundle {
+        timetag,
+        content: vec![OscPacket::Message(expected.clone())],
+    });
+
+    let actual: Vec<_> = input.messages().collect();
+
+    assert_eq!(actual, &[&expected]);
+}
+
+#[test]
+fn packet_iter_bundle_two_message() {
+    let expected1 = OscMessage {
+        addr: "addr1".to_owned(),
+        args: vec![],
+    };
+
+    let expected2 = OscMessage {
+        addr: "addr2".to_owned(),
+        args: vec![],
+    };
+
+    let timetag = OscTime {
+        seconds: 0,
+        fractional: 0,
+    };
+
+    let input = OscPacket::Bundle(OscBundle {
+        timetag,
+        content: vec![
+            OscPacket::Message(expected1.clone()),
+            OscPacket::Message(expected2.clone()),
+        ],
+    });
+
+    let actual: Vec<_> = input.messages().collect();
+
+    assert_eq!(actual, &[&expected1, &expected2]);
+}
+
+#[test]
+fn packet_iter_bundle_nested() {
+    let expected1 = OscMessage {
+        addr: "addr1".to_owned(),
+        args: vec![],
+    };
+
+    let expected2 = OscMessage {
+        addr: "addr2".to_owned(),
+        args: vec![],
+    };
+
+    let expected3 = OscMessage {
+        addr: "addr3".to_owned(),
+        args: vec![],
+    };
+
+    let expected4 = OscMessage {
+        addr: "addr4".to_owned(),
+        args: vec![],
+    };
+
+    let timetag = OscTime {
+        seconds: 0,
+        fractional: 0,
+    };
+
+    let input = OscPacket::Bundle(OscBundle {
+        timetag,
+        content: vec![
+            OscPacket::Message(expected1.clone()),
+            OscPacket::Bundle(OscBundle {
+                timetag,
+                content: vec![
+                    OscPacket::Message(expected2.clone()),
+                    OscPacket::Message(expected3.clone()),
+                ],
+            }),
+            OscPacket::Message(expected4.clone()),
+        ],
+    });
+
+    let actual: Vec<_> = input.messages().collect();
+
+    assert_eq!(actual, &[&expected1, &expected2, &expected3, &expected4]);
+}

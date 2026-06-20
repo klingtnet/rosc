@@ -1,7 +1,10 @@
 use crate::errors;
 #[cfg(feature = "std")]
 use core::fmt::{self, Display};
-use core::{iter::FromIterator, result};
+use core::{
+    iter::{FromIterator, FusedIterator},
+    result,
+};
 
 #[cfg(feature = "std")]
 use std::{
@@ -299,12 +302,76 @@ impl Display for OscMidiMessage {
     }
 }
 
+#[derive(Debug)]
+enum PacketVisitor<'a> {
+    Message(&'a OscMessage),
+    Bundle(&'a OscBundle, usize),
+}
+
+/// An iterator over the elements of an `OscPacket`.
+///
+/// Created by [`OscPacket::messages`].
+#[derive(Debug)]
+pub struct MessageIter<'a> {
+    packets: Vec<PacketVisitor<'a>>,
+}
+
+impl<'a> FusedIterator for MessageIter<'a> {}
+
+impl<'a> Iterator for MessageIter<'a> {
+    type Item = &'a OscMessage;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while let Some(last) = self.packets.last_mut() {
+            match last {
+                PacketVisitor::Message(m) => {
+                    let result = *m;
+                    self.packets.pop().unwrap();
+                    return Some(result);
+                }
+                PacketVisitor::Bundle(b, idx) => {
+                    let got = b.content.get(*idx);
+                    *idx += 1;
+                    match got {
+                        None => {
+                            self.packets.pop().unwrap();
+                        }
+                        Some(OscPacket::Bundle(b)) => {
+                            self.packets.push(PacketVisitor::Bundle(b, 0));
+                        }
+                        Some(OscPacket::Message(m)) => {
+                            return Some(m);
+                        }
+                    }
+                }
+            }
+        }
+
+        None
+    }
+}
+
 /// An *osc packet* can contain an *osc message* or a bundle of nested messages
 /// which is called *osc bundle*.
 #[derive(Clone, Debug, PartialEq)]
 pub enum OscPacket {
     Message(OscMessage),
     Bundle(OscBundle),
+}
+
+impl OscPacket {
+    /// Iterate over all of the messages in this packet, descending into nested bundles in
+    /// depth-first order.
+    pub fn messages(&self) -> MessageIter<'_> {
+        let packet = match self {
+            Self::Message(m) => PacketVisitor::Message(m),
+            Self::Bundle(b) => PacketVisitor::Bundle(b, 0),
+        };
+
+        MessageIter {
+            packets: vec![packet],
+        }
+    }
 }
 
 #[cfg(feature = "std")]
